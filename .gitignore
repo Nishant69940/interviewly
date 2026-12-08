@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js build output
+.next/
+out/
+build/
+
+# Environment & secrets (never commit real API keys or JWT secrets)
+.env
+.env*.local
+
+# Local SQLite database files (generated via `npx prisma db push && npm run db:seed`)
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
+
+# Testing & logs
+coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# OS & editor artifacts
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# TypeScript build cache
+*.tsbuildinfo
+next-env.d.ts
+
+# Handoff archives
+*.zip

@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  name         String
+  email        String          @unique
+  passwordHash String
+  role         String          @default("STUDENT") // STUDENT | RATER | ADMIN
+  resumeText   String          @default("")
+  createdAt    DateTime        @default(now())
+
+  topicProgress    TopicProgress[]
+  questionProgress QuestionProgress[]
+  sqlProgress      SqlChallengeProgress[]
+  mockSessions     MockSession[]
+  blindRatings     BlindRating[]
+}
+
+model Subject {
+  id          String        @id @default(cuid())
+  slug        String        @unique // dbms | os | cn | oops | dsa | frontend
+  name        String
+  description String
+  orderIndex  Int
+
+  topics       Topic[]
+  questions    Question[]
+  mockSessions MockSession[]
+}
+
+model Topic {
+  id            String          @id @default(cuid())
+  subjectId     String
+  orderIndex    Int
+  title         String
+  summary       String
+  workedExample String
+  commonMistake String
+
+  subject   Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  progress  TopicProgress[]
+  questions Question[]
+
+  @@unique([subjectId, orderIndex])
+}
+
+model TopicProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  topicId     String
+  completed   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+model Question {
+  id                 String   @id @default(cuid())
+  subjectId          String
+  topicId            String?
+  difficulty         String   // EASY | MEDIUM | HARD
+  prompt             String
+  modelAnswer        String
+  keyPointsJson      String   // JSON array of strings
+  isPracticeEligible Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  subject  Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic    Topic?             @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  progress QuestionProgress[]
+}
+
+model QuestionProgress {
+  id         String   @id @default(cuid())
+  userId     String
+  questionId String
+  mastered   Boolean  @default(false)
+  bookmarked Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+}
+
+model SqlChallengeProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  challengeId String
+  bestMs      Float    @default(0)
+  usedIndex   Boolean  @default(false)
+  solvedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId])
+}
+
+model MockSession {
+  id               String        @id @default(cuid())
+  userId           String
+  subjectId        String
+  targetRole       String
+  difficulty       String        // EASY | MEDIUM | HARD
+  durationMin      Int           // 10 | 15 | 20
+  resumeSnapshot   String        @default("")
+  status           String        @default("ACTIVE") // ACTIVE | COMPLETED | TIMED_OUT | ENDED_EARLY
+  startedAt        DateTime      @default(now())
+  endsAt           DateTime
+  completedAt      DateTime?
+  totalScore       Int?
+  isSample         Boolean       @default(false)
+  promptTokens     Int           @default(0)
+  completionTokens Int           @default(0)
+  totalLatencyMs   Int           @default(0)
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  turns   SessionTurn[]
+}
+
+model SessionTurn {
+  id           String       @id @default(cuid())
+  sessionId    String
+  turnIndex    Int          // 1..5
+  isFollowUp   Boolean      @default(false)
+  topicTitle   String       @default("Core Concept")
+  questionText String
+  keyPointsJson String      @default("[]")
+  answerText   String       @default("")
+  inputMode    String       @default("TEXT") // VOICE | TEXT | MIXED
+  answeredAt   DateTime?
+  inStudySet   Boolean      @default(false)
+  studyOrder   Int?
+
+  session      MockSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  score        AnswerScore?
+  blindRatings BlindRating[]
+
+  @@unique([sessionId, turnIndex])
+}
+
+model AnswerScore {
+  id              String      @id @default(cuid())
+  turnId          String      @unique
+  status          String      @default("PENDING") // PENDING | SCORED | FAILED
+  correctness     Int         @default(0) // 0..5 (weight 40)
+  depth           Int         @default(0) // 0..5 (weight 25)
+  relevance       Int         @default(0) // 0..5 (weight 20)
+  clarity         Int         @default(0) // 0..5 (weight 15)
+  weightedTotal   Int         @default(0) // 0..100
+  whatYouSaid     String      @default("")
+  quotedEvidence  String      @default("")
+  evidenceVerified Boolean    @default(false)
+  whatToAdd       String      @default("")
+  trySaying       String      @default("")
+  evaluatorLabel  String      @default("Hybrid NLP")
+  latencyMs       Int         @default(0)
+  usedFallback    Boolean     @default(false)
+  scoredAt        DateTime?
+
+  turn SessionTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+}
+
+model BlindRating {
+  id            String    @id @default(cuid())
+  turnId        String
+  raterId       String
+  correctness   Int       // 0..5
+  depth         Int       // 0..5
+  relevance     Int       // 0..5
+  clarity       Int       // 0..5
+  weightedTotal Int       // 0..100
+  locked        Boolean   @default(false)
+  lockedAt      DateTime?
+
+  turn  SessionTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  rater User        @relation(fields: [raterId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, raterId])
+}
